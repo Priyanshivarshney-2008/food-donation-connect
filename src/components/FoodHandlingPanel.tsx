@@ -87,7 +87,7 @@ export function buildStoredFoodHandlingEvaluation(
         'This listing has expired. At publish time, no rule-based warnings were detected (donor-declared, unverified).',
       warnings: [],
       guidanceFooter: 'General guidance (WHO/FDA/FSSAI), to be verified',
-      serverNotice: 'Stored publish-time result. Final check runs server-side in Stage 3.',
+      serverNotice: 'Stored at publish time and enforced by the backend server.',
     };
   }
 
@@ -99,7 +99,7 @@ export function buildStoredFoodHandlingEvaluation(
         'Stored publish-time evaluation flagged critical rule conditions (donor-declared, unverified).',
       warnings: donation.safety_warnings,
       guidanceFooter: 'General guidance (WHO/FDA/FSSAI), to be verified',
-      serverNotice: 'Stored publish-time result. Final check runs server-side in Stage 3.',
+      serverNotice: 'Stored at publish time and enforced by the backend server.',
     };
   }
 
@@ -111,7 +111,7 @@ export function buildStoredFoodHandlingEvaluation(
         'Important details needed donor/recipient review at publish time. All details are donor-declared and unverified.',
       warnings: donation.safety_warnings,
       guidanceFooter: 'General guidance (WHO/FDA/FSSAI), to be verified',
-      serverNotice: 'Stored publish-time result. Final check runs server-side in Stage 3.',
+      serverNotice: 'Stored at publish time and enforced by the backend server.',
     };
   }
 
@@ -122,7 +122,7 @@ export function buildStoredFoodHandlingEvaluation(
       'Does not guarantee safety. Stored at publish time; all details are donor-declared and unverified.',
     warnings: donation.safety_warnings,
     guidanceFooter: 'General guidance (WHO/FDA/FSSAI), to be verified',
-    serverNotice: 'Stored publish-time result. Final check runs server-side in Stage 3.',
+    serverNotice: 'Stored at publish time and enforced by the backend server.',
   };
 }
 
@@ -169,9 +169,6 @@ export function FoodHandlingPanel({
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white/80 text-slate-800 border border-slate-200">
-          Demo data
-        </span>
       </div>
 
       {evaluation.warnings.length > 0 && (

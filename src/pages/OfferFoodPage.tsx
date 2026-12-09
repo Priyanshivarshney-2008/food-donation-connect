@@ -1,14 +1,10 @@
 import { Camera, Clock, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   FoodHandlingBadge,
   FoodHandlingPanel,
 } from '../components/FoodHandlingPanel';
-import { useStage2App } from '../context/Stage2AppContext';
-import {
-  REPEAT_DONATION_PRESETS,
-  type RepeatDonationPreset,
-} from '../data/stage2PreviewData';
+import { useApp } from '../context/AppContext';
 import type { DietType, FoodCategory, StorageCondition } from '../types/domain';
 import { evaluateFoodHandlingCheck } from '../utils/foodHandlingCheck';
 import {
@@ -23,9 +19,54 @@ import {
   toIstDateTimeLocalInput,
 } from '../utils/time';
 
+interface RepeatDonationPreset {
+  id: string;
+  label: string;
+  food: string;
+  food_category: FoodCategory;
+  diet_type: DietType;
+  portions: number;
+  storage_condition: StorageCondition;
+  room_temp_minutes: number | null;
+  kept_continuously_cold: boolean | null;
+  allergens: string;
+  allergens_none_declared: boolean;
+  handling_notes: string;
+}
+
+const REPEAT_DONATION_PRESETS: RepeatDonationPreset[] = [
+  {
+    id: 'preset-dal-rice',
+    label: 'Dal-Rice Meal Trays (20 portions)',
+    food: 'Vegetable Pulao & Dal Tadka Meal Trays',
+    food_category: 'cooked_meals_curries',
+    diet_type: 'veg',
+    portions: 20,
+    storage_condition: 'refrigerated',
+    room_temp_minutes: 15,
+    kept_continuously_cold: true,
+    allergens: 'Ghee (Dairy), Cashews',
+    allergens_none_declared: false,
+    handling_notes: 'Packed in covered stainless steel food-grade trays.',
+  },
+  {
+    id: 'preset-roti-sabzi',
+    label: 'Roti & Sabzi (15 portions)',
+    food: 'Whole Wheat Rotis & Mixed Vegetable Sabzi',
+    food_category: 'rice_breads_bakery',
+    diet_type: 'jain',
+    portions: 15,
+    storage_condition: 'room_temperature',
+    room_temp_minutes: 25,
+    kept_continuously_cold: null,
+    allergens: 'Wheat (Gluten)',
+    allergens_none_declared: false,
+    handling_notes: 'Packed in insulated foil-lined boxes.',
+  },
+];
+
 export function OfferFoodPage() {
-  const { nowMs, currentProfile, navigateTo, publishDonation, markMilestone } =
-    useStage2App();
+  const { nowMs, currentUser, navigateTo, publishDonation } = useApp();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
@@ -59,7 +100,7 @@ export function OfferFoodPage() {
   const [responsibilityAcknowledged, setResponsibilityAcknowledged] =
     useState(false);
 
-  // Optional Mock Photo-to-Listing state
+  // Optional Mock Photo-to-Listing state (explicitly labelled mock)
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [mockAiName, setMockAiName] = useState('Vegetable Pulao & Dal Meal Trays');
   const [mockAiCategory, setMockAiCategory] = useState<FoodCategory>(
@@ -71,6 +112,7 @@ export function OfferFoodPage() {
   const [mockAiReviewed, setMockAiReviewed] = useState(false);
 
   const [stepError, setStepError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const parsedPreparedMs = parseIstDateTimeLocalInput(preparedAtInput);
   const parsedPickupMs = parseIstDateTimeLocalInput(pickupEndInput);
@@ -98,7 +140,6 @@ export function OfferFoodPage() {
           : null
       : null;
 
-  // Live single-source Food Handling Check evaluation
   const liveFhc = useMemo(
     () =>
       evaluateFoodHandlingCheck(
@@ -135,13 +176,6 @@ export function OfferFoodPage() {
     ],
   );
 
-  useEffect(() => {
-    if (liveFhc.result !== 'no_warning') {
-      markMilestone('step4FhcChecked');
-    }
-  }, [liveFhc.result, markMilestone]);
-
-  // Form validation (separate from FHC hold rules, per amendment)
   const formErrors = useMemo(() => {
     const errs: string[] = [];
     if (!food.trim()) errs.push('Food item name is required.');
@@ -185,16 +219,15 @@ export function OfferFoodPage() {
     responsibilityAcknowledged,
   ]);
 
-  if (!currentProfile || currentProfile.role !== 'donor') {
+  if (!currentUser || currentUser.role !== 'donor') {
     return (
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 pb-36 md:pb-24">
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 pb-28 md:pb-20">
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
           <h1 className="text-xl font-bold text-slate-900">
             Donor Account Required
           </h1>
           <p className="text-sm text-slate-600">
-            Switch to the donor persona (GLA Central Canteen) in Demo controls to
-            publish surplus food offers.
+            Sign in with a donor account to publish surplus food offers.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
@@ -209,7 +242,7 @@ export function OfferFoodPage() {
               onClick={() => navigateTo('auth')}
               className="min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 cursor-pointer"
             >
-              Switch Persona
+              Sign In
             </button>
           </div>
         </div>
@@ -247,7 +280,6 @@ export function OfferFoodPage() {
     const localUrl = URL.createObjectURL(file);
     setPhotoPreviewUrl(localUrl);
     setMockAiReviewed(false);
-    // Simple deterministic mock suggestion from filename
     const lower = file.name.toLowerCase();
     if (lower.includes('roti') || lower.includes('bread')) {
       setMockAiName('Whole Wheat Rotis & Sabzi');
@@ -303,14 +335,15 @@ export function OfferFoodPage() {
     setStep(nextStep);
   };
 
-  const handlePublish = (e: React.FormEvent) => {
+  const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (formErrors.length > 0 || liveFhc.result === 'hold') {
       setStepError(formErrors[0] ?? 'Blocked by Food Handling Check Hold.');
       return;
     }
 
-    publishDonation({
+    setSubmitting(true);
+    const out = await publishDonation({
       food,
       food_category: foodCategory,
       diet_type: dietType,
@@ -319,7 +352,7 @@ export function OfferFoodPage() {
       pickup_end: new Date(parsedPickupMs).toISOString(),
       allergens,
       allergens_none_declared: allergensNoneDeclared,
-      photo_url: photoPreviewUrl,
+      photo_url: null, // Local mock preview URL is not uploaded to server
       storage_condition: storageCondition,
       room_temp_minutes: parsedRoomMins,
       kept_continuously_cold: keptColdBool,
@@ -327,6 +360,10 @@ export function OfferFoodPage() {
       handling_notes: handlingNotes,
       responsibility_acknowledged: responsibilityAcknowledged,
     });
+    setSubmitting(false);
+    if (!out.ok) {
+      setStepError(out.message);
+    }
   };
 
   const previewCountdown = Number.isNaN(parsedPickupMs)
@@ -334,19 +371,14 @@ export function OfferFoodPage() {
     : formatCountdown(new Date(parsedPickupMs).toISOString(), nowMs);
 
   const canPublish =
-    formErrors.length === 0 && liveFhc.result !== 'hold';
+    formErrors.length === 0 && liveFhc.result !== 'hold' && !submitting;
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-36 md:pb-24">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-28 md:pb-20">
       <div className="space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200">
-            Demo data
-          </span>
-          <span className="text-xs text-slate-500">
-            Publishing as {currentProfile.canteen_name || currentProfile.name}
-          </span>
-        </div>
+        <span className="text-xs text-slate-500">
+          Publishing as {currentUser.canteen_name || currentUser.name}
+        </span>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
           Offer Surplus Food
         </h1>
@@ -356,7 +388,7 @@ export function OfferFoodPage() {
       <section className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
           <RefreshCw className="w-3.5 h-3.5 text-green-700" />
-          <span>Repeat a previous donation (resets times to now)</span>
+          <span>Quick templates (sets prep/pickup times relative to now)</span>
         </div>
         <div className="flex flex-wrap gap-2">
           {REPEAT_DONATION_PRESETS.map((preset) => (
@@ -564,7 +596,7 @@ export function OfferFoodPage() {
                   onClick={() => validateAndAdvance(2)}
                   className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 cursor-pointer"
                 >
-                  Next: Time & Storage
+                  Next: Time &amp; Storage
                 </button>
               </div>
             </div>
@@ -698,7 +730,7 @@ export function OfferFoodPage() {
                   onClick={() => validateAndAdvance(3)}
                   className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 cursor-pointer"
                 >
-                  Next: Allergens & Confirm
+                  Next: Allergens &amp; Confirm
                 </button>
               </div>
             </div>
@@ -743,8 +775,7 @@ export function OfferFoodPage() {
                 />
                 <span>
                   I confirm this surplus food is unserved and donor-declared
-                  preparation, storage, and allergen details are accurate. (Required
-                  form validation.)
+                  preparation, storage, and allergen details are accurate.
                 </span>
               </label>
 
@@ -769,28 +800,25 @@ export function OfferFoodPage() {
                   disabled={!canPublish}
                   className="min-h-[44px] px-6 py-2.5 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                  {liveFhc.result === 'hold'
-                    ? 'Publish Blocked (Hold)'
-                    : 'Publish Surplus Donation'}
+                  {submitting
+                    ? 'Publishing...'
+                    : liveFhc.result === 'hold'
+                      ? 'Publish Blocked (Hold)'
+                      : 'Publish Surplus Donation'}
                 </button>
               </div>
             </div>
           )}
         </form>
 
-        {/* Right: Live Food Handling Check Panel + Live Card Preview */}
+        {/* Right: Food Handling Check Panel + Live Card Preview */}
         <aside className="lg:col-span-5 space-y-5">
           <FoodHandlingPanel evaluation={liveFhc} />
 
           <section className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500">
-                Live Listing Preview
-              </span>
-              <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-200">
-                Demo data
-              </span>
-            </div>
+            <span className="text-xs font-semibold text-slate-500">
+              Live Listing Preview
+            </span>
 
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">

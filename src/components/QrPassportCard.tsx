@@ -1,7 +1,7 @@
 import { ExternalLink, Printer, QrCode } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
-import { useStage2App } from '../context/Stage2AppContext';
+import { useApp } from '../context/AppContext';
 import type { Donation } from '../types/domain';
 import {
   DIET_TYPE_LABELS,
@@ -16,16 +16,23 @@ interface QrPassportCardProps {
 }
 
 export function QrPassportCard({ donation, sourceName }: QrPassportCardProps) {
-  const { navigateTo, markMilestone } = useStage2App();
+  const { navigateTo } = useApp();
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
-  const passportPath = `/passport/${donation.qr_demo_token}`;
-  const fullDemoUrl = `${window.location.origin}${passportPath}`;
+  const token = donation.qr_token ?? '';
+  const passportPath = token ? `/passport/${token}` : '';
+  const fullPassportUrl = passportPath
+    ? `${window.location.origin}${passportPath}`
+    : '';
   const allergens = getAllergenChips(donation);
 
   useEffect(() => {
+    if (!fullPassportUrl) {
+      setQrDataUrl('');
+      return;
+    }
     let active = true;
-    QRCode.toDataURL(fullDemoUrl, {
+    QRCode.toDataURL(fullPassportUrl, {
       width: 180,
       margin: 2,
       color: { dark: '#0f172a', light: '#ffffff' },
@@ -39,7 +46,11 @@ export function QrPassportCard({ donation, sourceName }: QrPassportCardProps) {
     return () => {
       active = false;
     };
-  }, [fullDemoUrl]);
+  }, [fullPassportUrl]);
+
+  if (!token) {
+    return null;
+  }
 
   return (
     <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
@@ -50,8 +61,8 @@ export function QrPassportCard({ donation, sourceName }: QrPassportCardProps) {
             QR Food Passport
           </h2>
         </div>
-        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200">
-          Demo data
+        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-green-50 text-green-900 border border-green-200">
+          Donor-only tray label
         </span>
       </div>
 
@@ -64,7 +75,7 @@ export function QrPassportCard({ donation, sourceName }: QrPassportCardProps) {
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
-              alt={`Demo QR Food Passport for ${donation.food}`}
+              alt={`QR Food Passport for ${donation.food}`}
               className="w-[148px] h-[148px] object-contain"
             />
           ) : (
@@ -94,23 +105,19 @@ export function QrPassportCard({ donation, sourceName }: QrPassportCardProps) {
             <span className="font-semibold">Allergens:</span> {allergens.summary}
           </p>
           <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-            Demo placeholder link. Not a real tracking or verification link.
+            General guidance, does not certify food safety. Read-only label; scanning never modifies any reservation or pickup status.
           </p>
         </div>
       </div>
 
       <p className="text-xs text-slate-500 break-all">
-        Encoded demo route: <span className="font-medium">{passportPath}</span> ·
-        Read-only label; scanning never modifies any reservation or pickup status.
+        Encoded passport URL: <span className="font-medium">{passportPath}</span>
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={() => {
-            markMilestone('step5QrPassportViewed');
-            window.print();
-          }}
+          onClick={() => window.print()}
           className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-800 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors cursor-pointer"
         >
           <Printer className="w-4 h-4" />
@@ -119,11 +126,11 @@ export function QrPassportCard({ donation, sourceName }: QrPassportCardProps) {
 
         <button
           type="button"
-          onClick={() => navigateTo('passport', donation.qr_demo_token)}
+          onClick={() => navigateTo('passport', token)}
           className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 transition-colors cursor-pointer"
         >
           <ExternalLink className="w-4 h-4" />
-          <span>Open Demo Passport Page</span>
+          <span>Open Public Passport Page</span>
         </button>
       </div>
     </section>

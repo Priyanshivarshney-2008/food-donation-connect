@@ -1,81 +1,132 @@
+import { KeyRound, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
 import { useState } from 'react';
-import { useStage2App } from '../context/Stage2AppContext';
+import { useApp } from '../context/AppContext';
 import type { DonorType, UserRole } from '../types/domain';
 
-export function AuthPage() {
-  const {
-    currentProfile,
-    currentOrganization,
-    allProfiles,
-    allOrganizations,
-    switchPreviewPersona,
-    signOutPreview,
-    registerPreviewAccount,
-    navigateTo,
-  } = useStage2App();
+const SEEDED_DEMO_ACCOUNTS = [
+  {
+    label: 'Donor · GLA Central Canteen',
+    role: 'donor' as const,
+    email: 'canteen@gla.demo',
+    demoPassword: 'DemoDonor!2026',
+    note: 'Publish surplus offers, view QR Food Passports, and verify pickup codes.',
+  },
+  {
+    label: 'Verified Org · Asha Welfare Foundation',
+    role: 'organization' as const,
+    email: 'asha@ngo.demo',
+    demoPassword: 'DemoOrgA!2026',
+    note: 'Pre-verified recipient (verified = 1). Holds 8 portions on seeded rice/dal.',
+  },
+  {
+    label: 'Verified Org · Mathura Community Kitchen',
+    role: 'organization' as const,
+    email: 'mathura@ngo.demo',
+    demoPassword: 'DemoOrgB!2026',
+    note: 'Pre-verified recipient (verified = 1). Holds 7 portions on seeded rice/dal.',
+  },
+  {
+    label: 'Unverified Org · Seva Youth Volunteers',
+    role: 'organization' as const,
+    email: 'seva@ngo.demo',
+    demoPassword: 'DemoOrgUnv!2026',
+    note: 'Starts unverified (verified = 0). Reserve disabled; API enforces 403.',
+  },
+];
 
-  const [mode, setMode] = useState<'personas' | 'register'>('personas');
-  const [role, setRole] = useState<UserRole>('organization');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [canteenName, setCanteenName] = useState('');
-  const [donorType, setDonorType] = useState<DonorType>('canteen');
+export function AuthPage() {
+  const { currentUser, login, register, logout, navigateTo } = useApp();
+
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  const [regRole, setRegRole] = useState<UserRole>('organization');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regName, setRegName] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regCanteenName, setRegCanteenName] = useState('');
+  const [regDonorType, setRegDonorType] = useState<DonorType>('canteen');
+
+  const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = registerPreviewAccount({
-      role,
-      name,
-      phone,
-      canteen_name: canteenName,
-      donor_type: donorType,
+    setSubmitting(true);
+    setFeedback(null);
+    const res = await login(loginEmail, loginPassword);
+    setSubmitting(false);
+    setFeedback({ ok: res.ok, text: res.message });
+  };
+
+  const handleDemoAccountSignIn = async (email: string, password: string) => {
+    setLoginEmail(email);
+    setLoginPassword(password);
+    setSubmitting(true);
+    setFeedback(null);
+    const res = await login(email, password);
+    setSubmitting(false);
+    setFeedback({ ok: res.ok, text: res.message });
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+    const res = await register({
+      email: regEmail,
+      password: regPassword,
+      role: regRole,
+      name: regName,
+      phone: regPhone,
+      canteen_name: regCanteenName,
+      donor_type: regDonorType,
     });
+    setSubmitting(false);
     setFeedback({ ok: res.ok, text: res.message });
     if (res.ok) {
-      setName('');
-      setPhone('');
-      setCanteenName('');
+      setRegPassword('');
     }
   };
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-36 md:pb-24">
+    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-28 md:pb-20">
       <div className="space-y-1.5">
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200">
-          Demo data
-        </span>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-          Account & Demo Personas
+          Account Sign In &amp; Registration
         </h1>
         <p className="text-sm text-slate-600 max-w-2xl">
-          Local browser preview for role-based navigation and organization
-          verification gates. Real Supabase Auth connects in Stage 3.
+          Authenticated via Express + SQLite with bcrypt password hashing and
+          signed JWT sessions. New organizations initialize unverified until
+          approved by an administrator.
         </p>
       </div>
 
       {/* Current Session */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-xs font-semibold text-slate-500">Active Persona</p>
-          {currentProfile ? (
+          <p className="text-xs font-semibold text-slate-500">Current Session</p>
+          {currentUser ? (
             <>
               <h2 className="text-lg font-bold text-slate-900">
-                {currentProfile.canteen_name || currentProfile.name}
+                {currentUser.canteen_name || currentUser.name}
               </h2>
               <p className="text-sm text-slate-600">
-                {currentProfile.role === 'donor'
+                {currentUser.email} ·{' '}
+                {currentUser.role === 'donor'
                   ? 'Donor account'
-                  : currentOrganization?.verified
+                  : currentUser.verified
                     ? 'Verified Organization'
                     : 'Organization · Verification pending'}
               </p>
             </>
           ) : (
             <p className="text-sm text-slate-700">
-              Signed out. Choose a demo persona below.
+              Signed out. Sign in or register an account below.
             </p>
           )}
         </div>
@@ -88,10 +139,10 @@ export function AuthPage() {
           >
             Available Donations
           </button>
-          {currentProfile && (
+          {currentUser && (
             <button
               type="button"
-              onClick={signOutPreview}
+              onClick={logout}
               className="min-h-[44px] px-4 py-2 text-sm font-semibold text-red-700 border border-red-200 rounded-xl hover:bg-red-50 cursor-pointer"
             >
               Sign Out
@@ -104,111 +155,184 @@ export function AuthPage() {
       <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl">
         <button
           type="button"
-          onClick={() => setMode('personas')}
-          className={`min-h-[44px] px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
-            mode === 'personas'
+          onClick={() => {
+            setMode('login');
+            setFeedback(null);
+          }}
+          className={`min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+            mode === 'login'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Demo Personas
+          <LogIn className="w-4 h-4" />
+          <span>Sign In</span>
         </button>
         <button
           type="button"
-          onClick={() => setMode('register')}
-          className={`min-h-[44px] px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
+          onClick={() => {
+            setMode('register');
+            setFeedback(null);
+          }}
+          className={`min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
             mode === 'register'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Register Preview Account
+          <UserPlus className="w-4 h-4" />
+          <span>Register</span>
         </button>
       </div>
 
-      {mode === 'personas' ? (
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {allProfiles.map((p) => {
-            const org = allOrganizations.find((o) => o.id === p.id);
-            const isCurrent = currentProfile?.id === p.id;
-            return (
-              <div
-                key={p.id}
-                className={`bg-white border rounded-2xl p-5 flex flex-col justify-between gap-4 ${
-                  isCurrent
-                    ? 'border-green-700 ring-1 ring-green-700'
-                    : 'border-slate-200'
-                }`}
-              >
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold text-slate-500">
-                    {p.role === 'donor'
-                      ? 'Donor Account'
-                      : org?.verified
-                        ? 'Verified Organization'
-                        : 'Unverified Organization'}
-                  </p>
-                  <h3 className="text-base font-bold text-slate-900">
-                    {p.canteen_name || p.name}
-                  </h3>
-                  <p className="text-xs text-slate-600">
-                    {p.role === 'donor'
-                      ? 'Publish offers, print QR tray labels, and verify pickup codes.'
-                      : org?.verified
-                        ? 'Reserve available portions and view demo pickup codes.'
-                        : 'Can browse listings; Reserve is blocked ("Verification pending").'}
-                  </p>
-                </div>
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-xl border text-sm ${
+            feedback.ok
+              ? 'bg-green-50 border-green-200 text-green-900'
+              : 'bg-red-50 border-red-200 text-red-900'
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    switchPreviewPersona(p.id);
-                    navigateTo('available');
-                  }}
-                  className={`min-h-[44px] px-4 py-2 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
-                    isCurrent
-                      ? 'bg-green-50 text-green-900 border border-green-200'
-                      : 'bg-green-700 text-white hover:bg-green-800'
-                  }`}
-                >
-                  {isCurrent ? 'Active Persona' : 'Switch to Persona'}
-                </button>
+      {mode === 'login' ? (
+        <div className="space-y-6">
+          <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">Sign In</h2>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-slate-800 mb-1">
+                    Email *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="min-h-[44px] w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-800 mb-1">
+                    Password *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Enter password"
+                    className="min-h-[44px] w-full px-3.5 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-700"
+                  />
+                </div>
               </div>
-            );
-          })}
-        </section>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 disabled:bg-slate-300 cursor-pointer"
+              >
+                {submitting ? 'Signing in...' : 'Sign In'}
+              </button>
+            </form>
+          </section>
+
+          {/* Clearly labelled Demo Accounts */}
+          <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-amber-700" />
+                <h2 className="text-base font-bold text-slate-900">
+                  Demo accounts
+                </h2>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200">
+                Seeded DEMO credentials
+              </span>
+            </div>
+            <p className="text-xs text-slate-600">
+              Seeded into SQLite on initial startup with DEMO passwords only (no
+              real passwords). Clicking Sign in calls the real{' '}
+              <span className="font-semibold">/api/auth/login</span> endpoint.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {SEEDED_DEMO_ACCOUNTS.map((acc) => {
+                const isActive = currentUser?.email === acc.email;
+                return (
+                  <div
+                    key={acc.email}
+                    className={`border rounded-2xl p-4 flex flex-col justify-between gap-3 ${
+                      isActive
+                        ? 'border-green-700 bg-green-50/40'
+                        : 'border-slate-200 bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-900">
+                        {acc.label}
+                      </p>
+                      <p className="text-xs text-slate-600">{acc.note}</p>
+                      <div className="pt-1 text-xs text-slate-700 space-y-0.5">
+                        <p>
+                          Email:{' '}
+                          <span className="font-semibold text-slate-900">
+                            {acc.email}
+                          </span>
+                        </p>
+                        <p>
+                          DEMO password:{' '}
+                          <span className="font-semibold text-slate-900">
+                            {acc.demoPassword}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() =>
+                        handleDemoAccountSignIn(acc.email, acc.demoPassword)
+                      }
+                      className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-green-100 text-green-900 border border-green-300'
+                          : 'bg-slate-900 text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      {isActive ? 'Signed In' : 'Sign in with Demo Account'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
       ) : (
         <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
           <div className="space-y-1">
             <h2 className="text-lg font-bold text-slate-900">
-              Create Preview Account
+              Create Account
             </h2>
             <p className="text-xs text-slate-600">
-              New organizations initialize unverified (Verification pending) and
-              cannot self-verify.
+              Organizations start unverified (verified = 0) and require admin
+              approval (<span className="font-semibold">npm run verify-org</span>{' '}
+              or <span className="font-semibold">/api/admin/verify</span>).
             </p>
           </div>
-
-          {feedback && (
-            <div
-              className={`p-3 rounded-xl border text-sm ${
-                feedback.ok
-                  ? 'bg-green-50 border-green-200 text-green-900'
-                  : 'bg-red-50 border-red-200 text-red-900'
-              }`}
-            >
-              {feedback.text}
-            </div>
-          )}
 
           <form onSubmit={handleRegister} className="space-y-4">
             <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
               <button
                 type="button"
-                onClick={() => setRole('organization')}
+                onClick={() => setRegRole('organization')}
                 className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg cursor-pointer ${
-                  role === 'organization'
+                  regRole === 'organization'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600'
                 }`}
@@ -217,9 +341,9 @@ export function AuthPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setRole('donor')}
+                onClick={() => setRegRole('donor')}
                 className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg cursor-pointer ${
-                  role === 'donor'
+                  regRole === 'donor'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600'
                 }`}
@@ -231,13 +355,42 @@ export function AuthPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-slate-800 mb-1">
-                  {role === 'donor' ? 'Contact Name *' : 'Organization Name *'}
+                  Email *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
+                  className="min-h-[44px] w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1">
+                  Password (min 6 chars) *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  className="min-h-[44px] w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1">
+                  {regRole === 'donor' ? 'Contact Name *' : 'Organization Name *'}
                 </label>
                 <input
                   type="text"
                   required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
                   className="min-h-[44px] w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                 />
               </div>
@@ -248,14 +401,14 @@ export function AuthPage() {
                 </label>
                 <input
                   type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  value={regPhone}
+                  onChange={(e) => setRegPhone(e.target.value)}
                   className="min-h-[44px] w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                 />
               </div>
             </div>
 
-            {role === 'donor' && (
+            {regRole === 'donor' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-800 mb-1">
@@ -263,8 +416,8 @@ export function AuthPage() {
                   </label>
                   <input
                     type="text"
-                    value={canteenName}
-                    onChange={(e) => setCanteenName(e.target.value)}
+                    value={regCanteenName}
+                    onChange={(e) => setRegCanteenName(e.target.value)}
                     className="min-h-[44px] w-full px-3 py-2 border border-slate-300 rounded-xl text-sm"
                   />
                 </div>
@@ -273,8 +426,10 @@ export function AuthPage() {
                     Donor Type
                   </label>
                   <select
-                    value={donorType}
-                    onChange={(e) => setDonorType(e.target.value as DonorType)}
+                    value={regDonorType}
+                    onChange={(e) =>
+                      setRegDonorType(e.target.value as DonorType)
+                    }
                     className="min-h-[44px] w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm"
                   >
                     <option value="canteen">College Canteen</option>
@@ -289,9 +444,11 @@ export function AuthPage() {
 
             <button
               type="submit"
-              className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 cursor-pointer"
+              disabled={submitting}
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 disabled:bg-slate-300 cursor-pointer"
             >
-              Create Demo Account
+              <ShieldCheck className="w-4 h-4" />
+              <span>{submitting ? 'Creating account...' : 'Create Account'}</span>
             </button>
           </form>
         </section>

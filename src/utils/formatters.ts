@@ -1,9 +1,7 @@
 import type {
   DietType,
-  Donation,
   DonationStatus,
   FoodCategory,
-  Reservation,
   ReservationStatus,
   StorageCondition,
 } from '../types/domain';
@@ -79,53 +77,22 @@ export const RESERVATION_STATUS_LABELS: Record<ReservationStatus, string> = {
   expired: 'Expired',
 };
 
-export const ACTIVE_ALLOCATION_STATUSES: ReservationStatus[] = [
-  'reserved',
-  'picked_up',
-  'completed',
-];
-
-export function computeAllocatedPortions(
-  donationId: string,
-  reservations: Reservation[],
-): number {
-  return reservations
-    .filter(
-      (r) =>
-        r.donation_id === donationId &&
-        ACTIVE_ALLOCATION_STATUSES.includes(r.status),
-    )
-    .reduce((sum, r) => sum + r.portions_requested, 0);
-}
-
-export function computeRemainingPortions(
-  donation: Donation,
-  reservations: Reservation[],
-): number {
-  const allocated = computeAllocatedPortions(donation.id, reservations);
-  return Math.max(0, donation.portions - allocated);
-}
-
-export function isDonationActive(donation: Donation, nowMs: number): boolean {
-  const isStatusActive =
-    donation.status === 'available' || donation.status === 'partially_reserved';
-  const isFutureDeadline = new Date(donation.pickup_end).getTime() > nowMs;
-  return isStatusActive && isFutureDeadline;
-}
-
-export function getAllergenChips(donation: Donation): {
+export function getAllergenChips(item: {
+  allergens?: string | null;
+  allergens_none_declared: boolean;
+}): {
   chips: string[];
   summary: string;
   isMissing: boolean;
 } {
-  if (donation.allergens_none_declared) {
+  if (item.allergens_none_declared) {
     return {
       chips: ['No known allergens declared by donor'],
       summary: 'No known allergens declared by donor.',
       isMissing: false,
     };
   }
-  const raw = donation.allergens?.trim() ?? '';
+  const raw = item.allergens?.trim() ?? '';
   if (!raw) {
     return {
       chips: ['Allergen information not specified'],

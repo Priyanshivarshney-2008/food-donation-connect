@@ -11,33 +11,29 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { StoredSafetyBadge } from '../components/FoodHandlingPanel';
-import { useStage2App } from '../context/Stage2AppContext';
+import { useApp } from '../context/AppContext';
 import type { DietType, Donation, FoodCategory } from '../types/domain';
 import {
-  computeRemainingPortions,
   DIET_TYPE_LABELS,
   DONATION_STATUS_LABELS,
   FOOD_CATEGORY_META,
   getAllergenChips,
-  isDonationActive,
   STORAGE_CONDITION_LABELS,
 } from '../utils/formatters';
 import { UI_COPY } from '../utils/i18n';
-import { formatCountdown, formatIstDateTime, getIstDateKey } from '../utils/time';
+import { formatCountdown, formatIstDateTime } from '../utils/time';
 
 export function AvailableDonationsPage() {
   const {
     nowMs,
     language,
-    isSkeletonLoading,
-    currentProfile,
-    currentOrganization,
+    isLoading,
+    currentUser,
     donations,
-    reservations,
-    getPublicActor,
+    impactData,
     navigateTo,
     reserveDonation,
-  } = useStage2App();
+  } = useApp();
 
   const copy = UI_COPY[language];
   const [searchQuery, setSearchQuery] = useState('');
@@ -48,20 +44,20 @@ export function AvailableDonationsPage() {
   const [modalDonation, setModalDonation] = useState<Donation | null>(null);
   const [portionsInput, setPortionsInput] = useState(1);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [reserving, setReserving] = useState(false);
 
   const activeDonations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = donations
-      .filter((d) => isDonationActive(d, nowMs))
+      .filter((d) => new Date(d.pickup_end).getTime() > nowMs)
       .filter((d) => (dietFilter === 'all' ? true : d.diet_type === dietFilter))
       .filter((d) =>
         categoryFilter === 'all' ? true : d.food_category === categoryFilter,
       )
       .filter((d) => {
         if (!q) return true;
-        const donor = getPublicActor(d.donor_id);
         const donorLabel =
-          `${donor?.canteen_name ?? ''} ${donor?.name ?? ''}`.toLowerCase();
+          `${d.donor_canteen_name ?? ''} ${d.donor_name ?? ''}`.toLowerCase();
         return (
           d.food.toLowerCase().includes(q) ||
           FOOD_CATEGORY_META[d.food_category].label.toLowerCase().includes(q) ||
@@ -76,72 +72,53 @@ export function AvailableDonationsPage() {
       );
     }
     return list;
-  }, [
-    donations,
-    nowMs,
-    searchQuery,
-    dietFilter,
-    categoryFilter,
-    sortEndingSoon,
-    getPublicActor,
-  ]);
+  }, [donations, nowMs, searchQuery, dietFilter, categoryFilter, sortEndingSoon]);
 
   const totalPortionsAvailable = useMemo(
     () =>
       donations
-        .filter((d) => isDonationActive(d, nowMs))
-        .reduce(
-          (sum, d) => sum + computeRemainingPortions(d, reservations),
-          0,
-        ),
-    [donations, reservations, nowMs],
+        .filter((d) => new Date(d.pickup_end).getTime() > nowMs)
+        .reduce((sum, d) => sum + d.remaining_portions, 0),
+    [donations, nowMs],
   );
 
-  const pickupsTodayCount = useMemo(() => {
-    const todayIst = getIstDateKey(nowMs);
-    return reservations.filter(
-      (r) =>
-        getIstDateKey(r.created_at) === todayIst &&
-        (r.status === 'reserved' ||
-          r.status === 'picked_up' ||
-          r.status === 'completed'),
-    ).length;
-  }, [reservations, nowMs]);
+  const collectedOrPendingToday =
+    (impactData?.collected ?? 0) + (impactData?.pending ?? 0);
 
   const openReserveModal = (donation: Donation) => {
-    const rem = computeRemainingPortions(donation, reservations);
     setModalDonation(donation);
-    setPortionsInput(Math.min(5, Math.max(1, rem)));
+    setPortionsInput(Math.min(5, Math.max(1, donation.remaining_portions)));
     setAcknowledged(false);
   };
 
-  const handleConfirmReservation = (e: React.FormEvent) => {
+  const handleConfirmReservation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalDonation) return;
-    const res = reserveDonation(modalDonation.id, portionsInput, acknowledged);
+    setReserving(true);
+    const res = await reserveDonation(
+      modalDonation.id,
+      portionsInput,
+      acknowledged,
+    );
+    setReserving(false);
     if (res.ok) {
       setModalDonation(null);
     }
   };
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-36 md:pb-24">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-28 md:pb-20">
       {/* Role-Specific Home Hero */}
       <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200">
-                Demo data
-              </span>
-              <span className="text-xs font-medium text-slate-500">
-                All times in Asia/Kolkata (IST)
-              </span>
-            </div>
+            <span className="text-xs font-medium text-slate-500">
+              All times in Asia/Kolkata (IST)
+            </span>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight text-balance">
-              {currentProfile?.role === 'donor'
+              {currentUser?.role === 'donor'
                 ? copy.heroDonor
-                : currentProfile?.role === 'organization'
+                : currentUser?.role === 'organization'
                   ? copy.heroOrg
                   : copy.heroGuest}
             </h1>
@@ -162,15 +139,15 @@ export function AvailableDonationsPage() {
                 {copy.pickupsToday}
               </p>
               <p className="text-xl font-bold text-slate-900 tabular-nums">
-                {pickupsTodayCount}
+                {collectedOrPendingToday}
               </p>
             </div>
           </div>
         </div>
 
-        {/* 3 Big Action Buttons per Role */}
+        {/* 3 Action Buttons per Role */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {currentProfile?.role === 'donor' ? (
+          {currentUser?.role === 'donor' ? (
             <>
               <button
                 type="button"
@@ -215,7 +192,7 @@ export function AvailableDonationsPage() {
                 type="button"
                 onClick={() =>
                   navigateTo(
-                    currentProfile?.role === 'organization'
+                    currentUser?.role === 'organization'
                       ? 'my-pickups'
                       : 'auth',
                   )
@@ -224,9 +201,9 @@ export function AvailableDonationsPage() {
               >
                 <PackageCheck className="w-4 h-4" />
                 <span>
-                  {currentProfile?.role === 'organization'
+                  {currentUser?.role === 'organization'
                     ? copy.orgAction2
-                    : 'Sign In / Switch Persona'}
+                    : 'Sign In / Register'}
                 </span>
               </button>
               <button
@@ -255,11 +232,11 @@ export function AvailableDonationsPage() {
       </div>
 
       {/* Unverified Organization Banner */}
-      {currentProfile?.role === 'organization' && !currentOrganization?.verified && (
+      {currentUser?.role === 'organization' && !currentUser.verified && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3.5 text-sm text-amber-950">
-          <span className="font-semibold">Verification pending:</span> New
-          organizations require verification before claiming surplus food. You can
-          browse listings now, while Reserve remains disabled.
+          <span className="font-semibold">Verification pending:</span> Your
+          organization requires verification before reserving surplus food. You
+          can browse listings now, while Reserve remains disabled.
         </div>
       )}
 
@@ -330,7 +307,7 @@ export function AvailableDonationsPage() {
       </section>
 
       {/* Listings Grid or Skeletons / Empty State */}
-      {isSkeletonLoading ? (
+      {isLoading && donations.length === 0 ? (
         <section
           aria-label="Loading donations"
           className="grid grid-cols-1 lg:grid-cols-2 gap-5"
@@ -370,7 +347,7 @@ export function AvailableDonationsPage() {
                 Clear All Filters
               </button>
             )}
-            {currentProfile?.role === 'donor' && (
+            {currentUser?.role === 'donor' && (
               <button
                 type="button"
                 onClick={() => navigateTo('offer')}
@@ -384,8 +361,7 @@ export function AvailableDonationsPage() {
       ) : (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {activeDonations.map((donation) => {
-            const donor = getPublicActor(donation.donor_id);
-            const remaining = computeRemainingPortions(donation, reservations);
+            const remaining = donation.remaining_portions;
             const pctLeft = Math.round((remaining / donation.portions) * 100);
             const countdown = formatCountdown(donation.pickup_end, nowMs);
             const allergenInfo = getAllergenChips(donation);
@@ -398,17 +374,7 @@ export function AvailableDonationsPage() {
                   ? 'text-amber-900 bg-amber-50 border-amber-200'
                   : 'text-emerald-900 bg-emerald-50 border-emerald-200';
 
-            const orgReservation =
-              currentProfile?.role === 'organization'
-                ? reservations.find(
-                    (r) =>
-                      r.donation_id === donation.id &&
-                      r.organization_id === currentProfile.id &&
-                      (r.status === 'reserved' ||
-                        r.status === 'picked_up' ||
-                        r.status === 'completed'),
-                  )
-                : undefined;
+            const orgReservation = donation.my_reservation;
 
             return (
               <article
@@ -416,14 +382,16 @@ export function AvailableDonationsPage() {
                 className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-xs"
               >
                 <div className="space-y-3.5">
-                  {/* Top Row: Category Emoji + Status Badge + Demo Badge */}
+                  {/* Top Row */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                       <span className="text-lg" aria-hidden="true">
                         {categoryMeta.emoji}
                       </span>
                       <span>
-                        {language === 'hi' ? categoryMeta.labelHi : categoryMeta.label}
+                        {language === 'hi'
+                          ? categoryMeta.labelHi
+                          : categoryMeta.label}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span>{DIET_TYPE_LABELS[donation.diet_type]}</span>
@@ -448,7 +416,9 @@ export function AvailableDonationsPage() {
                     <p className="text-xs text-slate-500">
                       From{' '}
                       <span className="font-semibold text-slate-700">
-                        {donor?.canteen_name || donor?.name || 'Registered Donor'}
+                        {donation.donor_canteen_name ||
+                          donation.donor_name ||
+                          'Registered Donor'}
                       </span>{' '}
                       · {STORAGE_CONDITION_LABELS[donation.storage_condition]}
                     </p>
@@ -483,7 +453,7 @@ export function AvailableDonationsPage() {
                     </span>
                   </div>
 
-                  {/* Allergen Chips & Food Handling Check Badge */}
+                  {/* Allergen Chips & Stored Safety Badge */}
                   <div className="space-y-2 pt-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {allergenInfo.chips.map((chip) => (
@@ -519,7 +489,7 @@ export function AvailableDonationsPage() {
                     {copy.detailsBtn}
                   </button>
 
-                  {currentProfile?.role === 'organization' ? (
+                  {currentUser?.role === 'organization' ? (
                     orgReservation ? (
                       <button
                         type="button"
@@ -528,7 +498,7 @@ export function AvailableDonationsPage() {
                       >
                         Reserved ({orgReservation.portions_requested}) · My Pickups
                       </button>
-                    ) : currentOrganization?.verified ? (
+                    ) : currentUser.verified ? (
                       <button
                         type="button"
                         disabled={remaining <= 0}
@@ -546,7 +516,7 @@ export function AvailableDonationsPage() {
                         {copy.verificationPending}
                       </button>
                     )
-                  ) : !currentProfile ? (
+                  ) : !currentUser ? (
                     <button
                       type="button"
                       onClick={() => navigateTo('auth')}
@@ -562,7 +532,7 @@ export function AvailableDonationsPage() {
         </section>
       )}
 
-      {/* Reserve Modal with Portion Stepper & Mandatory Responsibility Acknowledgement */}
+      {/* Reserve Modal */}
       {modalDonation && (
         <div
           role="dialog"
@@ -572,17 +542,12 @@ export function AvailableDonationsPage() {
         >
           <div className="bg-white border border-slate-200 rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-6 space-y-5 shadow-xl">
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <h2
-                  id="reserve-modal-heading"
-                  className="text-lg font-bold text-slate-900"
-                >
-                  Reserve Portions
-                </h2>
-                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-200">
-                  Demo data
-                </span>
-              </div>
+              <h2
+                id="reserve-modal-heading"
+                className="text-lg font-bold text-slate-900"
+              >
+                Reserve Portions
+              </h2>
               <p className="text-sm text-slate-600">{modalDonation.food}</p>
             </div>
 
@@ -598,10 +563,7 @@ export function AvailableDonationsPage() {
 
             <form onSubmit={handleConfirmReservation} className="space-y-4">
               {(() => {
-                const maxPortions = computeRemainingPortions(
-                  modalDonation,
-                  reservations,
-                );
+                const maxPortions = modalDonation.remaining_portions;
                 return (
                   <div className="space-y-1.5">
                     <label className="block text-sm font-semibold text-slate-800">
@@ -674,9 +636,10 @@ export function AvailableDonationsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 cursor-pointer"
+                  disabled={reserving}
+                  className="min-h-[44px] px-5 py-2 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 disabled:bg-slate-300 cursor-pointer"
                 >
-                  Confirm Reservation
+                  {reserving ? 'Reserving...' : 'Confirm Reservation'}
                 </button>
               </div>
             </form>

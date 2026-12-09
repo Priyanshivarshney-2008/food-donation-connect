@@ -1,8 +1,8 @@
 import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
-import { useStage2App } from '../context/Stage2AppContext';
+import { useApp } from '../context/AppContext';
 
 export function ToastContainer() {
-  const { toasts, dismissToast } = useStage2App();
+  const { toasts, dismissToast } = useApp();
 
   if (toasts.length === 0) return null;
 

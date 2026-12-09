@@ -31,32 +31,16 @@ export type ReservationStatus =
   | 'cancelled'
   | 'expired';
 
-export interface Profile {
+export interface AuthUser {
   id: string;
+  email: string;
   role: UserRole;
   name: string;
   phone: string | null;
   canteen_name: string | null;
   donor_type: DonorType | null;
   created_at: string;
-}
-
-export interface Organization {
-  id: string;
-  name: string;
-  verified: boolean;
-  reliability_percent_demo: number;
-  created_at: string;
-}
-
-export interface PublicActorProfile {
-  id: string;
-  role: UserRole;
-  name: string;
-  canteen_name: string | null;
-  donor_type: DonorType | null;
   verified: boolean | null;
-  reliability_percent_demo: number | null;
 }
 
 export interface SafetyWarningItem {
@@ -68,10 +52,15 @@ export interface SafetyWarningItem {
 export interface Donation {
   id: string;
   donor_id: string;
+  donor_name: string;
+  donor_canteen_name: string | null;
+  donor_type: DonorType | null;
   food: string;
   food_category: FoodCategory;
   diet_type: DietType;
   portions: number;
+  remaining_portions: number;
+  reservations_count?: number;
   prepared_at: string;
   pickup_end: string;
   allergens: string | null;
@@ -86,17 +75,23 @@ export interface Donation {
   safety_warnings: SafetyWarningItem[];
   responsibility_acknowledged: boolean;
   status: DonationStatus;
-  qr_demo_token: string;
+  qr_token: string | null;
   created_at: string;
+  my_reservation?: {
+    id: string;
+    portions_requested: number;
+    status: ReservationStatus;
+  } | null;
 }
 
 export interface Reservation {
   id: string;
   donation_id: string;
   organization_id: string;
+  organization_name?: string;
+  organization_reliability?: number;
   portions_requested: number;
   status: ReservationStatus;
-  demo_pickup_code: string;
   pickup_code_expires_at: string;
   pickup_attempts: number;
   locked_at: string | null;
@@ -105,38 +100,56 @@ export interface Reservation {
   org_acknowledged_at: string;
   donor_acknowledged_at: string | null;
   created_at: string;
+  // Optional summary fields returned on /api/my-pickups
+  food?: string;
+  food_category?: FoodCategory;
+  diet_type?: DietType;
+  pickup_end?: string;
+  allergens?: string | null;
+  allergens_none_declared?: boolean;
+  storage_condition?: StorageCondition;
+  donor_name?: string;
+  donor_canteen_name?: string | null;
 }
 
 export interface PickupEvent {
   id: string;
   reservation_id: string;
   actor_id: string;
-  event_type:
-    | 'code_issued'
-    | 'code_verify_success'
-    | 'code_verify_failed'
-    | 'reservation_locked'
-    | 'handover_completed'
-    | 'reservation_cancelled'
-    | 'reservation_expired';
+  event_type: string;
   detail: string;
   created_at: string;
+}
+
+export interface ImpactResponse {
+  donated: number;
+  collected: number;
+  pending: number;
+  expired: number;
+  verified_partners: {
+    id: string;
+    name: string;
+    collected_portions: number;
+    reliability_percent: number;
+  }[];
+}
+
+export interface PassportData {
+  food: string;
+  food_category: FoodCategory;
+  diet_type: DietType;
+  canteen_name: string;
+  prepared_at: string;
+  pickup_end: string;
+  allergens: string | null;
+  allergens_none_declared: boolean;
+  status: DonationStatus;
 }
 
 export interface ToastMessage {
   id: string;
   type: 'success' | 'error' | 'info';
   text: string;
-}
-
-export interface DemoMilestones {
-  step1DonorPublished20: boolean;
-  step2OrgsReserved8And7: boolean;
-  step3UnverifiedBlocked: boolean;
-  step4FhcChecked: boolean;
-  step5QrPassportViewed: boolean;
-  step6VerifyLockoutAndHandover: boolean;
-  step7ImpactViewed: boolean;
 }
 
 export type AppPage =

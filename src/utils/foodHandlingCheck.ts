@@ -227,6 +227,6 @@ export function evaluateFoodHandlingCheck(
     subline,
     warnings,
     guidanceFooter: 'General guidance (WHO/FDA/FSSAI), to be verified',
-    serverNotice: 'Preview of rules. Final check runs server-side in Stage 3.',
+    serverNotice: 'Evaluated using shared Food Handling Check rules (server-enforced).',
   };
 }

@@ -1,11 +1,10 @@
 import { CheckCircle2, Clock, PlusCircle, QrCode, ShieldCheck, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { StoredSafetyBadge } from '../components/FoodHandlingPanel';
 import { QrPassportCard } from '../components/QrPassportCard';
-import { useStage2App } from '../context/Stage2AppContext';
+import { useApp } from '../context/AppContext';
 import type { Donation } from '../types/domain';
 import {
-  computeRemainingPortions,
   DIET_TYPE_LABELS,
   DONATION_STATUS_LABELS,
   FOOD_CATEGORY_META,
@@ -14,34 +13,21 @@ import { UI_COPY } from '../utils/i18n';
 import { formatCountdown, formatIstDateTime } from '../utils/time';
 
 export function MyDonationsPage() {
-  const {
-    nowMs,
-    language,
-    currentProfile,
-    donations,
-    reservations,
-    navigateTo,
-    markMilestone,
-  } = useStage2App();
+  const { nowMs, language, currentUser, myDonations, navigateTo } = useApp();
 
   const copy = UI_COPY[language];
   const [qrModalDonation, setQrModalDonation] = useState<Donation | null>(null);
 
-  const myDonations = useMemo(() => {
-    if (!currentProfile || currentProfile.role !== 'donor') return [];
-    return donations.filter((d) => d.donor_id === currentProfile.id);
-  }, [donations, currentProfile]);
-
-  if (!currentProfile || currentProfile.role !== 'donor') {
+  if (!currentUser || currentUser.role !== 'donor') {
     return (
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 pb-36 md:pb-24">
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 pb-28 md:pb-20">
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
           <h1 className="text-xl font-bold text-slate-900">
             Donor Account Required
           </h1>
           <p className="text-sm text-slate-600">
-            Switch to the donor persona (GLA Central Canteen) in Demo controls to
-            manage your donations, verify pickup codes, and view QR Food Passports.
+            Sign in with a donor account to manage your donations, verify pickup
+            codes, and view QR Food Passports.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
@@ -56,7 +42,7 @@ export function MyDonationsPage() {
               onClick={() => navigateTo('auth')}
               className="min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 cursor-pointer"
             >
-              Switch Persona
+              Sign In
             </button>
           </div>
         </div>
@@ -65,17 +51,12 @@ export function MyDonationsPage() {
   }
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-36 md:pb-24">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-28 md:pb-20">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200">
-              Demo data
-            </span>
-            <span className="text-xs text-slate-500">
-              {currentProfile.canteen_name || currentProfile.name}
-            </span>
-          </div>
+          <span className="text-xs text-slate-500">
+            {currentUser.canteen_name || currentUser.name}
+          </span>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
             {copy.myDonationsTitle}
           </h1>
@@ -115,11 +96,9 @@ export function MyDonationsPage() {
       ) : (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {myDonations.map((donation) => {
-            const remaining = computeRemainingPortions(donation, reservations);
+            const remaining = donation.remaining_portions;
             const pctLeft = Math.round((remaining / donation.portions) * 100);
-            const donationReservations = reservations.filter(
-              (r) => r.donation_id === donation.id,
-            );
+            const resCount = donation.reservations_count ?? 0;
             const isPast =
               donation.status === 'completed' ||
               donation.status === 'expired' ||
@@ -170,8 +149,7 @@ export function MyDonationsPage() {
                     </h2>
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 tabular-nums">
                       <span className="font-semibold text-slate-800">
-                        {donationReservations.length} reservation
-                        {donationReservations.length === 1 ? '' : 's'}
+                        {resCount} reservation{resCount === 1 ? '' : 's'}
                       </span>
                       <span>·</span>
                       <span className="inline-flex items-center gap-1">
@@ -212,7 +190,7 @@ export function MyDonationsPage() {
                   </div>
                 </div>
 
-                {/* Three Required Visible Buttons */}
+                {/* Three Visible Action Buttons */}
                 <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
                   <button
                     type="button"
@@ -225,10 +203,7 @@ export function MyDonationsPage() {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      markMilestone('step5QrPassportViewed');
-                      setQrModalDonation(donation);
-                    }}
+                    onClick={() => setQrModalDonation(donation)}
                     className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-900 bg-amber-100 border border-amber-200 rounded-xl hover:bg-amber-200 transition-colors cursor-pointer"
                   >
                     <QrCode className="w-4 h-4 shrink-0" />
@@ -274,9 +249,7 @@ export function MyDonationsPage() {
             <div className="px-2 pb-2">
               <QrPassportCard
                 donation={qrModalDonation}
-                sourceName={
-                  currentProfile.canteen_name || currentProfile.name
-                }
+                sourceName={currentUser.canteen_name || currentUser.name}
               />
             </div>
           </div>

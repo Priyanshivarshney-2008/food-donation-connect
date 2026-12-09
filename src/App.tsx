@@ -1,8 +1,7 @@
 import { DemoAssistant } from './components/DemoAssistant';
-import { DemoGuide } from './components/DemoGuide';
 import { Navbar } from './components/Navbar';
 import { ToastContainer } from './components/ToastContainer';
-import { Stage2AppProvider, useStage2App } from './context/Stage2AppContext';
+import { AppProvider, useApp } from './context/AppContext';
 import { AuthPage } from './pages/AuthPage';
 import { AvailableDonationsPage } from './pages/AvailableDonationsPage';
 import { DonationDetailsPage } from './pages/DonationDetailsPage';
@@ -13,7 +12,7 @@ import { OfferFoodPage } from './pages/OfferFoodPage';
 import { PassportPage } from './pages/PassportPage';
 
 function AppShell() {
-  const { currentPage } = useStage2App();
+  const { currentPage } = useApp();
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F7F5] text-slate-900">
@@ -31,12 +30,11 @@ function AppShell() {
         {currentPage === 'auth' && <AuthPage />}
       </div>
 
-      <DemoGuide />
       <DemoAssistant />
 
-      <footer className="border-t border-slate-200 bg-white pb-36 md:pb-24">
+      <footer className="border-t border-slate-200 bg-white pb-28 md:pb-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-500">
-          <p>Food Donation Connect — Stage 2 Browser Demo (Local Mock State)</p>
+          <p>Food Donation Connect — Express + SQLite Backend</p>
           <p>
             General guidance, does not certify food safety. All details are
             donor-declared and unverified.
@@ -49,8 +47,8 @@ function AppShell() {
 
 export default function App() {
   return (
-    <Stage2AppProvider>
+    <AppProvider>
       <AppShell />
-    </Stage2AppProvider>
+    </AppProvider>
   );
 }

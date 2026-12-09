@@ -1,6 +1,6 @@
 import { Check, Clock, Copy, Lock } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useStage2App } from '../context/Stage2AppContext';
+import { useEffect, useMemo, useState } from 'react';
+import { useApp } from '../context/AppContext';
 import { MAX_ATTEMPTS, type ReservationStatus } from '../types/domain';
 import {
   getAllergenChips,
@@ -13,38 +13,79 @@ export function MyPickupsPage() {
   const {
     nowMs,
     language,
-    currentProfile,
-    currentOrganization,
-    donations,
-    reservations,
-    getPublicActor,
+    currentUser,
+    myPickups,
     navigateTo,
+    fetchPickupCode,
     cancelReservation,
     addToast,
-  } = useStage2App();
+  } = useApp();
 
   const copy = UI_COPY[language];
   const [statusFilter, setStatusFilter] = useState<'all' | ReservationStatus>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [codesByResId, setCodesByResId] = useState<
+    Record<string, { masked: boolean; pickup_code: string | null }>
+  >({});
 
-  const myReservations = useMemo(() => {
-    if (!currentProfile || currentProfile.role !== 'organization') return [];
-    return reservations
-      .filter((r) => r.organization_id === currentProfile.id)
-      .filter((r) => (statusFilter === 'all' ? true : r.status === statusFilter));
-  }, [reservations, currentProfile, statusFilter]);
+  const filteredPickups = useMemo(
+    () =>
+      myPickups.filter((r) =>
+        statusFilter === 'all' ? true : r.status === statusFilter,
+      ),
+    [myPickups, statusFilter],
+  );
 
-  if (!currentProfile || currentProfile.role !== 'organization') {
+  // Decrypt active unlocked codes via GET /api/reservations/:id/pickup-code
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'organization') return;
+    let active = true;
+
+    const activePickups = myPickups.filter(
+      (r) =>
+        (r.status === 'reserved' || r.status === 'picked_up') &&
+        !r.locked_at &&
+        r.pickup_attempts < MAX_ATTEMPTS,
+    );
+
+    Promise.all(
+      activePickups.map(async (r) => {
+        const res = await fetchPickupCode(r.id);
+        return { id: r.id, res };
+      }),
+    ).then((results) => {
+      if (!active) return;
+      const nextMap: Record<
+        string,
+        { masked: boolean; pickup_code: string | null }
+      > = {};
+      for (const item of results) {
+        if (item.res) {
+          nextMap[item.id] = {
+            masked: item.res.masked,
+            pickup_code: item.res.pickup_code,
+          };
+        }
+      }
+      setCodesByResId(nextMap);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [myPickups, currentUser, fetchPickupCode]);
+
+  if (!currentUser || currentUser.role !== 'organization') {
     return (
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 pb-36 md:pb-24">
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 pb-28 md:pb-20">
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
           <h1 className="text-xl font-bold text-slate-900">
             Organization Account Required
           </h1>
           <p className="text-sm text-slate-600">
-            Switch to an organization persona in Demo controls to inspect your
-            reservations and demo pickup codes.
+            Sign in with an organization account to view your reservations and
+            decrypted pickup codes.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
@@ -59,7 +100,7 @@ export function MyPickupsPage() {
               onClick={() => navigateTo('auth')}
               className="min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-green-700 rounded-xl hover:bg-green-800 cursor-pointer"
             >
-              Switch Persona
+              Sign In
             </button>
           </div>
         </div>
@@ -71,27 +112,22 @@ export function MyPickupsPage() {
     try {
       await navigator.clipboard.writeText(code);
       setCopiedId(id);
-      addToast('success', `Copied demo code ${code}`);
+      addToast('success', `Copied pickup code ${code}`);
       window.setTimeout(() => setCopiedId(null), 1800);
     } catch {
-      addToast('info', `Demo pickup code: ${code}`);
+      addToast('info', `Pickup code: ${code}`);
     }
   };
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-36 md:pb-24">
+    <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-28 md:pb-20">
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-200">
-              Demo data
-            </span>
-            <span className="text-xs text-slate-500">
-              {currentOrganization?.verified
-                ? 'Verified Organization'
-                : 'Verification pending'}
-            </span>
-          </div>
+          <span className="text-xs text-slate-500">
+            {currentUser.verified
+              ? 'Verified Organization'
+              : 'Verification pending'}
+          </span>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
             {copy.myPickupsTitle}
           </h1>
@@ -130,13 +166,13 @@ export function MyPickupsPage() {
         ))}
       </div>
 
-      {myReservations.length === 0 ? (
+      {filteredPickups.length === 0 ? (
         <section className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-4">
           <h2 className="text-lg font-bold text-slate-900">
             No reservations found
           </h2>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
-            {currentOrganization?.verified
+            {currentUser.verified
               ? 'Reserve surplus portions from Available Donations to view your pickup code here.'
               : 'Your organization is awaiting verification before reserving.'}
           </p>
@@ -150,9 +186,7 @@ export function MyPickupsPage() {
         </section>
       ) : (
         <section className="space-y-4">
-          {myReservations.map((res) => {
-            const donation = donations.find((d) => d.id === res.donation_id);
-            const donor = donation ? getPublicActor(donation.donor_id) : undefined;
+          {filteredPickups.map((res) => {
             const attemptsLeft = Math.max(0, MAX_ATTEMPTS - res.pickup_attempts);
             const isLocked = Boolean(res.locked_at) || attemptsLeft === 0;
             const expiryCountdown = formatCountdown(
@@ -161,8 +195,17 @@ export function MyPickupsPage() {
             );
             const canCancel =
               res.status === 'reserved' &&
-              donation &&
-              new Date(donation.pickup_end).getTime() > nowMs;
+              res.pickup_end &&
+              new Date(res.pickup_end).getTime() > nowMs;
+
+            const isMaskedStatus =
+              res.status === 'expired' ||
+              res.status === 'cancelled' ||
+              res.status === 'completed';
+
+            const decrypted = codesByResId[res.id];
+            const plainCode =
+              decrypted && !decrypted.masked ? decrypted.pickup_code : null;
 
             const stepIndex =
               res.status === 'completed'
@@ -182,7 +225,9 @@ export function MyPickupsPage() {
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                       <span className="font-semibold text-slate-700">
-                        {donor?.canteen_name || donor?.name || 'Registered Donor'}
+                        {res.donor_canteen_name ||
+                          res.donor_name ||
+                          'Registered Donor'}
                       </span>
                       <span>·</span>
                       <span className="font-bold text-slate-900 tabular-nums">
@@ -209,21 +254,26 @@ export function MyPickupsPage() {
                     </div>
 
                     <h2 className="text-lg font-bold text-slate-900">
-                      {donation ? donation.food : 'Surplus Donation'}
+                      {res.food || 'Surplus Donation'}
                     </h2>
 
-                    {donation && (
-                      <p className="text-xs text-slate-600">
-                        {getAllergenChips(donation).summary}
-                      </p>
-                    )}
+                    <p className="text-xs text-slate-600">
+                      {
+                        getAllergenChips({
+                          allergens: res.allergens,
+                          allergens_none_declared: Boolean(
+                            res.allergens_none_declared,
+                          ),
+                        }).summary
+                      }
+                    </p>
                   </div>
 
                   {/* Large Pickup Code Card */}
                   <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:min-w-72 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-slate-600">
-                        Demo code
+                        Pickup code
                       </span>
                       <span className="text-xs font-semibold text-slate-700 tabular-nums">
                         {attemptsLeft} of {MAX_ATTEMPTS} attempts left
@@ -235,9 +285,8 @@ export function MyPickupsPage() {
                         <Lock className="w-4 h-4" />
                         <span>•••••• · Locked after 5 failed attempts</span>
                       </div>
-                    ) : res.status === 'expired' ||
-                      res.status === 'cancelled' ||
-                      res.status === 'completed' ? (
+                    ) : isMaskedStatus ||
+                      (decrypted && decrypted.masked) ? (
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-2xl font-bold tracking-widest text-slate-500 tabular-nums">
                           ••••••
@@ -246,16 +295,14 @@ export function MyPickupsPage() {
                           Masked ({RESERVATION_STATUS_LABELS[res.status].toLowerCase()})
                         </span>
                       </div>
-                    ) : (
+                    ) : plainCode ? (
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-2xl font-bold tracking-widest text-slate-900 tabular-nums">
-                          {res.demo_pickup_code}
+                          {plainCode}
                         </span>
                         <button
                           type="button"
-                          onClick={() =>
-                            handleCopyCode(res.id, res.demo_pickup_code)
-                          }
+                          onClick={() => handleCopyCode(res.id, plainCode)}
                           className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
                         >
                           {copiedId === res.id ? (
@@ -265,6 +312,10 @@ export function MyPickupsPage() {
                           )}
                           <span>{copiedId === res.id ? 'Copied' : 'Copy'}</span>
                         </button>
+                      </div>
+                    ) : (
+                      <div className="text-xs text-slate-500 py-1">
+                        Decrypting pickup code...
                       </div>
                     )}
 
@@ -279,7 +330,7 @@ export function MyPickupsPage() {
                   </div>
                 </div>
 
-                {/* Status Stepper (Reserved -> Picked up -> Completed) */}
+                {/* Status Stepper */}
                 {stepIndex > 0 && (
                   <div className="grid grid-cols-3 gap-2 pt-1">
                     {[
@@ -323,15 +374,13 @@ export function MyPickupsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {donation && (
-                      <button
-                        type="button"
-                        onClick={() => navigateTo('details', donation.id)}
-                        className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer"
-                      >
-                        Donation Details
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('details', res.donation_id)}
+                      className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer"
+                    >
+                      Donation Details
+                    </button>
                     {canCancel && (
                       <button
                         type="button"
@@ -349,7 +398,7 @@ export function MyPickupsPage() {
         </section>
       )}
 
-      {/* In-App Cancel Confirmation Dialog */}
+      {/* Cancel Confirmation Dialog */}
       {confirmCancelId && (
         <div
           role="dialog"
@@ -378,9 +427,10 @@ export function MyPickupsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  cancelReservation(confirmCancelId);
+                onClick={async () => {
+                  const id = confirmCancelId;
                   setConfirmCancelId(null);
+                  await cancelReservation(id);
                 }}
                 className="min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-red-700 rounded-xl hover:bg-red-800 cursor-pointer"
               >
