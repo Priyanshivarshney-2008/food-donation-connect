@@ -1,0 +1,6 @@
+{
+  "name": "Food Donation Connect",
+  "description": "Match surplus-food offers from canteens and kitchens with verified recipient organizations and track pickup responsibly.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
